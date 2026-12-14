@@ -1,5 +1,5 @@
 from flask import Flask,request,session,abort,jsonify
-import os,secrets,io,qrcode
+import os,secrets,io,qrcode,base64
 from threading import Lock
 from flask import send_file
 app=Flask(__name__)
@@ -51,8 +51,19 @@ def qr(k):
 def status(k):
  if k not in orders: abort(404)
  r=jsonify(orders[k]);r.headers['Cache-Control']='no-store';return r
+@app.get('/komunikat.mp3')
+def komunikat():
+ data=os.environ.get('AUDIO_BASE64','')
+ if not data: abort(404)
+ return send_file(io.BytesIO(base64.b64decode(data)),mimetype='audio/mpeg')
 @app.get('/c/<k>')
 def client(k):
  if k not in orders: abort(404)
- return style+f'<h2>Zamówienie {orders[k]["n"]:03}</h2><h2 id="s">W przygotowaniu</h2><select id="mode" style="font:inherit;padding:12px"><option value="voice">Głos + dzwonek</option><option value="bell">Dzwonek</option><option value="triple">Potrójny sygnał</option><option value="melody">Melodia</option></select><button id="b">Włącz i przetestuj dźwięk</button><p>Pozostaw tę stronę otwartą.</p>'+'''<script>let a,lastCall=0;function play(n){let m=document.querySelector('#mode').value;let notes=m==='triple'?[850,850,850]:m==='melody'?[523,659,784,1047]:[784,1047];if(a){let t=a.currentTime;notes.forEach((f,i)=>{let x=a.createOscillator(),g=a.createGain();x.frequency.value=f;x.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.15,t+i*.4);g.gain.exponentialRampToValueAtTime(.001,t+i*.4+.3);x.start(t+i*.4);x.stop(t+i*.4+.3)})}if(m==='voice'&&'speechSynthesis' in window){let u=new SpeechSynthesisUtterance(n?'Ciao! Zapraszamy po odbiór zamówienia!':'Ciao! Zapraszamy po odbiór zamówienia!');u.lang='pl-PL';let v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('pl'));if(v)u.voice=v;speechSynthesis.speak(u)}}document.querySelector('#b').onclick=()=>{a=new AudioContext();a.resume().then(()=>play(0));document.querySelector('#b').textContent='Dźwięk włączony'};async function check(){try{let r=await fetch(location.pathname.replace('/c/','/status/'),{cache:'no-store'});if(!r.ok){document.querySelector('#s').textContent='Zamówienie niedostępne';return}let o=await r.json();if(o.picked){document.querySelector('#s').textContent='Zamówienie odebrane. Dziękujemy!';document.querySelector('#b').disabled=true;window.speechSynthesis?.cancel();return}if(o.ready){document.querySelector('#s').textContent='GOTOWE! Zapraszamy po odbiór.';if(a&&(o.calls||0)>lastCall){lastCall=o.calls;play(o.n);navigator.vibrate?.([300,100,300])}}}catch(e){}}check();setInterval(check,1500)</script>'''
+ return style+f'<h2>Zamówienie {orders[k]["n"]:03}</h2><h2 id="s">Przetestuj głos</h2><button id="b">TEST GŁOSU</button><p>Pozostaw tę stronę otwartą i włącz dźwięk telefonu.</p>'+'''<script>
+let enabled=false,lastCall=0,busy=false,closed=false;
+const audio=new Audio('/komunikat.mp3'),b=document.querySelector('#b'),s=document.querySelector('#s');
+audio.preload='auto';
+b.onclick=async()=>{b.disabled=true;try{audio.currentTime=0;await audio.play();audio.onended=()=>{if(closed)return;enabled=true;b.hidden=true;s.textContent='Czekamy na przygotowanie Twojego zamówienia';check()};}catch(e){b.disabled=false;s.textContent='Nie udało się odtworzyć głosu. Spróbuj ponownie.'}};
+async function check(){if(busy||closed)return;busy=true;try{let r=await fetch(location.pathname.replace('/c/','/status/'),{cache:'no-store'});if(!r.ok){s.textContent='Zamówienie niedostępne';return}let o=await r.json();if(o.picked){closed=true;audio.pause();b.hidden=true;s.textContent='Zamówienie odebrane. Dziękujemy!';return}if(o.ready){s.textContent='GOTOWE! Zapraszamy po odbiór.';if(enabled&&o.calls>lastCall){audio.onended=null;audio.currentTime=0;await audio.play();lastCall=o.calls;navigator.vibrate?.([300,100,300]);}}}catch(e){}finally{busy=false}}check();setInterval(check,1500);
+</script>'''
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.environ.get('PORT',10000)))
