@@ -1,7 +1,7 @@
-name: CIAO FOCCA Android
+name: CIAO FOCCA Licznik sprzedazy
 on:
   push:
-    branches: [test-odbior-zamowien]
+    branches: [licznik-sprzedazy]
     paths: ['android/**', '.github/workflows/android-apk.yml']
   workflow_dispatch:
 jobs:
@@ -21,8 +21,8 @@ jobs:
           packages: ''
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: gradle -p android assembleDebug
-      - run: cp android/app/build/outputs/apk/debug/app-debug.apk "CIAO FOCCA - GOTOWE - Android.apk"
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk "CIAO FOCCA - Licznik sprzedazy - Android.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: CIAO FOCCA Android
-          path: CIAO FOCCA - GOTOWE - Android.apk
+          name: CIAO FOCCA Licznik sprzedazy
+          path: CIAO FOCCA - Licznik sprzedazy - Android.apk
