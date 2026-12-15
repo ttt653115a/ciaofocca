@@ -1,15 +1,17 @@
 from flask import Flask,request,session,abort,jsonify
-import os,secrets,io,qrcode,base64
+import os,secrets,io,qrcode,base64,hashlib,hmac
+from datetime import timedelta
 from threading import Lock
 from flask import send_file
 app=Flask(__name__)
-app.secret_key=secrets.token_hex(32)
+app.secret_key=os.environ.get('SESSION_SECRET') or hmac.new(os.environ['ADMIN_PIN'].encode(),b'ciao-session-v2',hashlib.sha256).hexdigest()
+app.config.update(PERMANENT_SESSION_LIFETIME=timedelta(days=365),SESSION_COOKIE_SECURE=True,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax')
 orders={}
 lock=Lock()
 style='<meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font:20px system-ui;background:#163c2c;color:white;text-align:center;padding:20px}button,input{font:inherit;padding:15px;margin:8px;border-radius:12px;border:0}button{background:#e5c16c;color:#163c2c}img{width:240px;max-width:100%}article{border:1px solid #aaa;padding:15px;margin:15px auto;max-width:420px}h1{color:#e5c16c}</style><h1>CIAO FOCCA</h1>'
 @app.route('/',methods=['GET','POST'])
 def home():
- if request.method=='POST' and secrets.compare_digest(request.form.get('pin',''),os.environ['ADMIN_PIN']): session['admin']=True
+ if request.method=='POST' and secrets.compare_digest(request.form.get('pin',''),os.environ['ADMIN_PIN']): session['admin']=True; session.permanent=True
  if not session.get('admin'): return style+'<form method=post><input name=pin type=password placeholder="PIN obsługi"><button>Wejdź</button></form>'
  cards=[]
  for k,o in reversed(list(orders.items())):
@@ -45,7 +47,7 @@ def picked(k):
 @app.get('/qr/<k>')
 def qr(k):
  if not session.get('admin') or k not in orders: abort(404)
- b=io.BytesIO();qrcode.make(request.url_root+'c/'+k).save(b,format='PNG');b.seek(0)
+ b=io.BytesIO();qrcode.make('https://ciaofocca-powiadomienia-test.onrender.com/c/'+k).save(b,format='PNG');b.seek(0)
  return send_file(b,mimetype='image/png')
 @app.get('/status/<k>')
 def status(k):
